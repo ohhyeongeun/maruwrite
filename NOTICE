@@ -1,0 +1,10 @@
+MaruWrite
+Copyright 2026 MaruWrite Contributors
+
+This product is licensed under the Apache License, Version 2.0.
+
+Architectural Inspiration & Open-Source Ecosystem Acknowledgements:
+- GenOffice (https://github.com/genspark-ai/genoffice, Apache-2.0)
+- IeumOffice / 이음오피스 (https://github.com/pblsketch/ieumoffice, Apache-2.0)
+- Korean Ministry of the Interior and Safety (행안부) Official Document Guidelines
+- Open-source libraries: React, Vite, Tailwind CSS, JSZip, DOMPurify, Marked, pdf-lib, Lucide Icons

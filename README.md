@@ -1,0 +1,52 @@
+# MaruWrite (마루라이트)
+
+**100% Local-First 오픈소스 AI 웹 오피스 & 멀티-매체 글쓰기 스튜디오** (Apache License 2.0)
+
+설치 없이 브라우저에서 바로 실행되며, 문서·스프레드시트·프레젠테이션·PDF·마크다운·HTML·마인드맵·한글(HWPX/HWP)·다이어그램을 한 창에서 열고 편집·변환·통합할 수 있습니다.
+
+## 주요 특징
+
+- **올인원 멀티 포맷 (100% 로컬 처리)**
+  - 문서: `.md`, `.html`, `.docx`, `.hwpx`, `.hwp`(미리보기 텍스트 추출)
+  - 스프레드시트: `.xlsx`, `.csv` (수식 `=SUM`, `=AVERAGE`, 사칙연산 지원)
+  - 프레젠테이션: `.pptx` (편집 · 발표 모드 · 내보내기)
+  - 마인드맵: `.xmind` (편집 · 문서/슬라이드 원클릭 변환)
+  - 다이어그램: `.drawio` / Mermaid 문법 (실시간 SVG 렌더링 · `.drawio` 내보내기)
+  - PDF: 로컬 브라우저 미리보기 · 발췌 노트 · `.pdf` 내보내기
+- **다중 파일 → 단일 문서 / 크로스-미디어 통합**
+  - 열려 있는 문서·시트·슬라이드·마인드맵·다이어그램·PDF를 선택해 하나의 통합 문서 또는 프레젠테이션으로 합칠 수 있습니다.
+- **4대 글쓰기 모드 & 행안부 공문서 감사기**
+  - **행안부 공문서 모드**: 항목 기호(`1. → 가. → 1) → 가)`), 날짜 표기, 끝표시(`끝.`), 행정용어 순화 실시간 점검 및 원클릭 자동 보정
+  - **웹소설 · 창작 모드**: Scrivener/Novelcrafter형 캐릭터·세계관·플롯 설정집, 원고지 매수/글자수 카운터
+  - **논문 · 학술 모드**: 학술 문체 점검 및 구조화
+  - **커뮤니티 · 블로그 모드**: AI 상투 표현 점검 및 가독성 최적화
+- **내장 에이전트 스킬 6종 + Markdown 커스텀 스킬**
+  - `admin-report`(행안부 행정 보고서), `copy-editing`(윤문·교정), `humanizer`(AI 티 제거), `internal-comms`(사내 공지/협조전), `meeting-minutes`(회의록), `find-skills`(크로스-미디어 변환)
+- **다중 AI 연결 (API 키 없이 / 로컬 AI / BYOK)**
+  - **OpenRouter OAuth PKCE**: 키 복사 없이 브라우저 로그인으로 무료 모델 사용
+  - **로컬 AI**: Ollama (`localhost:11434`), LM Studio (`localhost:1234`) 완전 오프라인 연동
+  - **BYOK**: Google Gemini, OpenAI, Anthropic, Custom OpenAI 호환 API
+  - **선택형 로컬 브리지 (`bridge/maruwrite-bridge.mjs`)**: 본인 Claude Code / Codex 구독 및 로컬 MCP 연동
+- **보안 최우선 (Zero-Backend)**
+  - 서버 저장 0건 (브라우저 로컬 저장만 사용)
+  - Web Crypto API (AES-256-GCM) 암호화 키 금고
+  - AI 전송 전 민감정보(PII: 주민번호·전화번호·이메일·카드번호·API 키) 자동 탐지 및 마스킹
+  - DOMPurify XSS 방어 · CSP 헤더 · ZIP 폭탄 방어
+
+## 로컬 개발 실행
+
+```bash
+npm install
+npm run dev
+```
+
+## 선택형 로컬 브리지 실행 (Claude Code / Codex 구독 연동)
+
+```bash
+node bridge/maruwrite-bridge.mjs
+```
+
+## 라이선스 및 출처
+
+- **License**: Apache License 2.0 ([LICENSE](LICENSE))
+- **Acknowledgements**: [GenOffice](https://github.com/genspark-ai/genoffice) 및 [이음오피스(IeumOffice)](https://github.com/pblsketch/ieumoffice)의 오픈소스 철학에서 영감을 받아 브라우저 네이티브로 구현했습니다.

@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.prose-preview h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+  color: #f8fafc;
+}
+.prose-preview h2 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+  color: #e2e8f0;
+}
+.prose-preview h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-top: 1rem;
+  margin-bottom: 0.4rem;
+  color: #cbd5e1;
+}
+.prose-preview p {
+  margin-bottom: 0.75rem;
+  line-height: 1.75;
+  color: #cbd5e1;
+}
+.prose-preview ul,
+.prose-preview ol {
+  padding-left: 1.4rem;
+  margin-bottom: 0.75rem;
+  color: #cbd5e1;
+}
+.prose-preview li {
+  margin-bottom: 0.25rem;
+}
+.prose-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  font-size: 0.85rem;
+}
+.prose-preview th,
+.prose-preview td {
+  border: 1px solid #334155;
+  padding: 0.4rem 0.6rem;
+}
+.prose-preview th {
+  background: #1e293b;
+  color: #f1f5f9;
+}
+.prose-preview blockquote {
+  border-left: 3px solid #6366f1;
+  padding-left: 0.75rem;
+  color: #94a3b8;
+  margin: 0.75rem 0;
+}
+.prose-preview pre {
+  background: #0f172a;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  font-size: 0.8rem;
+}
