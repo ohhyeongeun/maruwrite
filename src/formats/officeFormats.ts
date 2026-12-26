@@ -14,7 +14,17 @@ import type {
  */
 
 const MAX_ZIP_ENTRIES = 1000;
-const MAX_ZIP_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_ZIP_BYTES = 50 * 1024 * 1024; // 50 MB compressed or uncompressed limit
+const MAX_SINGLE_ENTRY_CHARS = 10 * 1024 * 1024; // 10M chars per XML/JSON entry
+
+export function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function escapeXml(str: string): string {
   return str
@@ -34,7 +44,30 @@ async function safeLoadZip(buf: ArrayBuffer): Promise<JSZip> {
   if (names.length > MAX_ZIP_ENTRIES) {
     throw new Error('ZIP 내부 엔트리 수가 안전 한도(1,000개)를 초과했습니다.');
   }
+  // Check reported uncompressed sizes in ZIP central directory against ZIP bombs
+  let totalUncompressed = 0;
+  for (const name of names) {
+    const entry = zip.files[name] as JSZip.JSZipObject & {
+      _data?: { uncompressedSize?: number };
+    };
+    const size = entry._data?.uncompressedSize ?? 0;
+    if (size > MAX_ZIP_BYTES) {
+      throw new Error(`ZIP 폭탄 의심: "${name}" 압축 해제 크기가 50MB를 초과합니다.`);
+    }
+    totalUncompressed += size;
+    if (totalUncompressed > MAX_ZIP_BYTES) {
+      throw new Error('ZIP 폭탄 의심: 전체 압축 해제 크기가 안전 한도(50MB)를 초과합니다.');
+    }
+  }
   return zip;
+}
+
+async function safeReadZipText(entry: JSZip.JSZipObject): Promise<string> {
+  const bytes = await entry.async('uint8array');
+  if (bytes.byteLength > MAX_SINGLE_ENTRY_CHARS) {
+    throw new Error('ZIP 내부 문서 크기가 안전 한도(10MB)를 초과했습니다.');
+  }
+  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
 }
 
 function parseXml(xmlText: string): Document {
@@ -49,7 +82,7 @@ export async function importDocx(buf: ArrayBuffer): Promise<string> {
   const zip = await safeLoadZip(buf);
   const docFile = zip.file('word/document.xml');
   if (!docFile) throw new Error('유효한 DOCX 파일이 아닙니다 (word/document.xml 누락).');
-  const xml = parseXml(await docFile.async('string'));
+  const xml = parseXml(await safeReadZipText(docFile));
   const paragraphs = Array.from(xml.getElementsByTagName('w:p'));
   const lines: string[] = [];
   for (const p of paragraphs) {
@@ -124,7 +157,7 @@ export async function importHwpx(buf: ArrayBuffer): Promise<string> {
   }
   const paragraphs: string[] = [];
   for (const name of sectionFiles) {
-    const xml = parseXml(await zip.file(name)!.async('string'));
+    const xml = parseXml(await safeReadZipText(zip.file(name)!));
     const pNodes = Array.from(xml.getElementsByTagName('*')).filter(
       (el) => el.localName === 'p'
     );
@@ -284,7 +317,7 @@ export async function importXlsx(buf: ArrayBuffer): Promise<SheetData[]> {
   const sharedStrings: string[] = [];
   const ssFile = zip.file('xl/sharedStrings.xml');
   if (ssFile) {
-    const ssXml = parseXml(await ssFile.async('string'));
+    const ssXml = parseXml(await safeReadZipText(ssFile));
     const sis = Array.from(ssXml.getElementsByTagName('si'));
     for (const si of sis) {
       const ts = Array.from(si.getElementsByTagName('t')).map((t) => t.textContent ?? '');
@@ -299,7 +332,7 @@ export async function importXlsx(buf: ArrayBuffer): Promise<SheetData[]> {
 
   const result: SheetData[] = [];
   for (let sIdx = 0; sIdx < sheetFiles.length; sIdx++) {
-    const xml = parseXml(await zip.file(sheetFiles[sIdx])!.async('string'));
+    const xml = parseXml(await safeReadZipText(zip.file(sheetFiles[sIdx])!));
     const rows = Array.from(xml.getElementsByTagName('row'));
     const grid: string[][] = [];
     let maxCol = 6;
@@ -417,7 +450,7 @@ export async function importPptx(buf: ArrayBuffer): Promise<SlideItem[]> {
 
   const slides: SlideItem[] = [];
   for (let i = 0; i < slideFiles.length; i++) {
-    const xml = parseXml(await zip.file(slideFiles[i])!.async('string'));
+    const xml = parseXml(await safeReadZipText(zip.file(slideFiles[i])!));
     const pNodes = Array.from(xml.getElementsByTagName('a:p'));
     const texts = pNodes
       .map((p) =>
@@ -560,14 +593,14 @@ export async function importXmind(buf: ArrayBuffer): Promise<MindmapNode> {
   const zip = await safeLoadZip(buf);
   const contentJson = zip.file('content.json');
   if (contentJson) {
-    const parsed = JSON.parse(await contentJson.async('string')) as Array<{
+    const parsed = JSON.parse(await safeReadZipText(contentJson)) as Array<{
       rootTopic?: XMindJsonTopic;
     }>;
     if (parsed[0]?.rootTopic) return fromXMindTopic(parsed[0].rootTopic);
   }
   const contentXml = zip.file('content.xml');
   if (contentXml) {
-    const xml = parseXml(await contentXml.async('string'));
+    const xml = parseXml(await safeReadZipText(contentXml));
     const rootTopic = xml.getElementsByTagName('topic')[0];
     if (rootTopic) {
       const convertXmlTopic = (el: Element): MindmapNode => {

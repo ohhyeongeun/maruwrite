@@ -1,11 +1,12 @@
 /**
- * PII (Personally Identifiable Information) Scanner & Reversible Masker.
- * Protects Korean Resident Registration Numbers, phone numbers, emails,
- * card/bank numbers, and API keys before sending text to external AI APIs.
+ * PII & Secret Scanner + Reversible Masker (Hardened).
+ * Masks Korean RRN, phone numbers, emails, payment card numbers,
+ * and common API keys/tokens (OpenAI, Anthropic, Google, OpenRouter, GitHub, AWS, JWT)
+ * before sending prompts to external AI providers.
  */
 
 export interface PiiMatch {
-  type: 'RRN' | 'PHONE' | 'EMAIL' | 'CARD' | 'API_KEY';
+  type: 'RRN' | 'PHONE' | 'EMAIL' | 'CARD' | 'SECRET';
   token: string;
   original: string;
 }
@@ -24,8 +25,12 @@ const PATTERNS: Array<{ type: PiiMatch['type']; regex: RegExp }> = [
   { type: 'EMAIL', regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
   // 신용카드 번호 (16자리)
   { type: 'CARD', regex: /\b(?:\d{4}[-\s]?){3}\d{4}\b/g },
-  // OpenAI / Anthropic / Google / OpenRouter API 키 패턴
-  { type: 'API_KEY', regex: /\b(?:sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|sk-or-v1-[a-f0-9]{40,})\b/g },
+  // API 키 및 토큰 (OpenAI, Anthropic, Gemini, OpenRouter, GitHub, AWS, JWT)
+  {
+    type: 'SECRET',
+    regex:
+      /\b(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-or-v1-[a-f0-9]{40,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g,
+  },
 ];
 
 export function maskPii(input: string): PiiMaskResult {
@@ -36,7 +41,7 @@ export function maskPii(input: string): PiiMaskResult {
     PHONE: 0,
     EMAIL: 0,
     CARD: 0,
-    API_KEY: 0,
+    SECRET: 0,
   };
   const seen = new Map<string, string>();
 
@@ -58,6 +63,9 @@ export function maskPii(input: string): PiiMaskResult {
 export function unmaskPii(maskedOutput: string, matches: PiiMatch[]): string {
   let restored = maskedOutput;
   for (const m of matches) {
+    // Do NOT unmask leaked API keys/secrets back into documents automatically unless needed;
+    // restore personal contact info only.
+    if (m.type === 'SECRET') continue;
     restored = restored.split(m.token).join(m.original);
   }
   return restored;

@@ -58,6 +58,38 @@ export async function exchangeOpenRouterOAuthCode(code: string): Promise<string>
 }
 
 // ==========================================
+// Strict URL Validation (SSRF & Token Exfiltration Prevention)
+// ==========================================
+function assertLoopbackUrl(raw: string, label: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`${label} 주소 형식이 올바르지 않습니다.`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`${label}은(는) http/https 프로토콜만 허용됩니다.`);
+  }
+  if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
+    throw new Error(`보안 정책 위반: ${label}은(는) localhost 또는 127.0.0.1 로컬 주소만 허용됩니다.`);
+  }
+  return parsed.toString().replace(/\/$/, '');
+}
+
+function assertSafeEndpointUrl(raw: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error('Custom API URL 형식이 올바르지 않습니다.');
+  }
+  const isLocal = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost';
+  if (parsed.protocol === 'https:') return parsed.toString().replace(/\/$/, '');
+  if (parsed.protocol === 'http:' && isLocal) return parsed.toString().replace(/\/$/, '');
+  throw new Error('보안 정책 위반: 원격 Custom API는 HTTPS만 허용됩니다 (로컬호스트 제외).');
+}
+
+// ==========================================
 // Unified Multi-Provider AI Execution (with PII Masking)
 // ==========================================
 export async function runAICompletion(params: AIRequestParams): Promise<AIResponseResult> {
@@ -178,7 +210,7 @@ export async function runAICompletion(params: AIRequestParams): Promise<AIRespon
     }
 
     case 'ollama': {
-      const base = (settings.ollamaUrl || 'http://localhost:11434').replace(/\/$/, '');
+      const base = assertLoopbackUrl(settings.ollamaUrl || 'http://localhost:11434', 'Ollama');
       const model = settings.model || 'qwen2.5:7b';
       providerLabel = `로컬 Ollama (${model})`;
       const res = await fetch(`${base}/api/chat`, {
@@ -201,12 +233,10 @@ export async function runAICompletion(params: AIRequestParams): Promise<AIRespon
 
     case 'lmstudio':
     case 'custom': {
-      const base = (
+      const base =
         settings.activeProvider === 'lmstudio'
-          ? settings.lmStudioUrl || 'http://localhost:1234/v1'
-          : settings.customBaseUrl
-      ).replace(/\/$/, '');
-      if (!base) throw new Error('엔드포인트 URL을 입력하세요.');
+          ? assertLoopbackUrl(settings.lmStudioUrl || 'http://localhost:1234/v1', 'LM Studio')
+          : assertSafeEndpointUrl(settings.customBaseUrl);
       const model = settings.model || 'local-model';
       providerLabel = `${settings.activeProvider === 'lmstudio' ? 'LM Studio' : 'Custom'} (${model})`;
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -231,8 +261,9 @@ export async function runAICompletion(params: AIRequestParams): Promise<AIRespon
     }
 
     case 'bridge': {
-      const base = (settings.bridgeUrl || 'http://127.0.0.1:43110').replace(/\/$/, '');
-      if (!settings.bridgeToken) {
+      const base = assertLoopbackUrl(settings.bridgeUrl || 'http://127.0.0.1:43110', '로컬 브리지');
+      const token = secrets.bridgeToken?.trim();
+      if (!token) {
         throw new Error('로컬 브리지 토큰이 비어 있습니다. PC에서 `node bridge/maruwrite-bridge.mjs` 실행 후 출력된 토큰을 입력하세요.');
       }
       providerLabel = `로컬 브리지 (${settings.bridgeBackend})`;
@@ -240,7 +271,7 @@ export async function runAICompletion(params: AIRequestParams): Promise<AIRespon
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${settings.bridgeToken}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           backend: settings.bridgeBackend,

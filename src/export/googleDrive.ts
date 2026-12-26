@@ -5,16 +5,24 @@
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const BACKUP_FILE_NAME = 'maruwrite-workspace-backup.json';
+const GDRIVE_STATE_KEY = 'maruwrite_gdrive_oauth_state';
+
+function randomHexState(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 export function buildGoogleOAuthUrl(clientId: string): string {
   const redirectUri = `${window.location.origin}${window.location.pathname}`;
+  const state = randomHexState();
+  sessionStorage.setItem(GDRIVE_STATE_KEY, state);
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: 'token',
     scope: DRIVE_SCOPE,
     include_granted_scopes: 'true',
-    state: 'maruwrite_gdrive_oauth',
+    state,
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
@@ -23,12 +31,14 @@ export function extractGoogleTokenFromHash(): string | null {
   const hash = window.location.hash;
   if (!hash || !hash.includes('access_token=')) return null;
   const params = new URLSearchParams(hash.replace(/^#/, ''));
-  if (params.get('state') !== 'maruwrite_gdrive_oauth') return null;
-  const token = params.get('access_token');
-  if (token) {
-    history.replaceState(null, '', window.location.pathname + window.location.search);
+  const expectedState = sessionStorage.getItem(GDRIVE_STATE_KEY);
+  sessionStorage.removeItem(GDRIVE_STATE_KEY);
+  // Always strip access_token from URL hash immediately to prevent history/referer leakage
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  if (!expectedState || params.get('state') !== expectedState) {
+    return null;
   }
-  return token;
+  return params.get('access_token');
 }
 
 export async function backupWorkspaceToDrive(

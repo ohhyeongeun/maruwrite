@@ -99,7 +99,6 @@ export interface AISettings {
   ollamaUrl: string;
   lmStudioUrl: string;
   bridgeUrl: string;
-  bridgeToken: string;
   bridgeBackend: 'claude-code' | 'codex' | 'mcp';
   piiMaskingEnabled: boolean;
   autoDiffApproval: boolean;
@@ -112,6 +111,7 @@ export interface EncryptedSecrets {
   openaiKey?: string;
   anthropicKey?: string;
   customKey?: string;
+  bridgeToken?: string;
 }
 
 export interface RuleIssue {

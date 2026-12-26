@@ -11,7 +11,6 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   ollamaUrl: 'http://localhost:11434',
   lmStudioUrl: 'http://localhost:1234/v1',
   bridgeUrl: 'http://127.0.0.1:43110',
-  bridgeToken: '',
   bridgeBackend: 'claude-code',
   piiMaskingEnabled: true,
   autoDiffApproval: true,

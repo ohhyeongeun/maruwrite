@@ -48,6 +48,7 @@ import { BUILT_IN_SKILLS } from './skills/builtInSkills';
 import { auditDocument, autoFixAdminDocument } from './rules/adminDocRules';
 import {
   docToPlainMarkdown,
+  escapeHtml,
   exportDocx,
   exportHwpx,
   exportSimplePdf,
@@ -166,13 +167,14 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('code');
       if (code && sessionStorage.getItem('maruwrite_or_pkce_verifier')) {
+        // Always strip OAuth code from URL immediately
+        history.replaceState(null, '', window.location.pathname);
         try {
           const apiKey = await exchangeOpenRouterOAuthCode(code);
           const nextSecrets = { ...(vault.data ?? {}), openrouterKey: apiKey };
           setSecrets(nextSecrets);
           await saveEncryptedSecrets(nextSecrets, '');
           setSettings((prev) => ({ ...prev, activeProvider: 'openrouter' }));
-          history.replaceState(null, '', window.location.pathname);
           notify('OpenRouter OAuth 연결 완료! (AES-256-GCM 암호화 저장됨)');
         } catch (err) {
           notify(err instanceof Error ? err.message : 'OpenRouter 연결 실패');
@@ -343,11 +345,14 @@ export default function App() {
     return auditDocument(activeDoc.content, activeDoc.writingMode);
   }, [activeDoc]);
 
-  // Sanitized Markdown preview HTML
+  // Sanitized Markdown preview HTML (strict XSS lockdown)
   const previewHtml = useMemo(() => {
     if (!activeDoc || activeDoc.kind !== 'document') return '';
     const rawHtml = marked.parse(activeDoc.content, { async: false }) as string;
-    return DOMPurify.sanitize(rawHtml);
+    return DOMPurify.sanitize(rawHtml, {
+      FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'style'],
+      FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover'],
+    });
   }, [activeDoc]);
 
   // Execute AI or Skill
@@ -402,7 +407,8 @@ export default function App() {
     if (format === 'md') {
       triggerDownload(new Blob([md], { type: 'text/markdown;charset=utf-8' }), `${baseName}.md`);
     } else if (format === 'html') {
-      const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${baseName}</title><style>body{max-width:800px;margin:40px auto;font-family:sans-serif;line-height:1.7;padding:0 20px;}</style></head><body>${previewHtml}</body></html>`;
+      const safeTitle = escapeHtml(baseName);
+      const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;"><title>${safeTitle}</title><style>body{max-width:800px;margin:40px auto;font-family:sans-serif;line-height:1.7;padding:0 20px;}</style></head><body>${previewHtml}</body></html>`;
       triggerDownload(new Blob([html], { type: 'text/html;charset=utf-8' }), `${baseName}.html`);
     } else if (format === 'docx') {
       triggerDownload(await exportDocx(activeDoc.title, md), `${baseName}.docx`);

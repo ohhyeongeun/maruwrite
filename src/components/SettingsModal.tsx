@@ -290,9 +290,10 @@ export const SettingsModal: React.FC<Props> = ({
 
               <button
                 onClick={() => {
-                  clearVault();
-                  setSecDraft({});
-                  setStatus('암호화된 키 금고를 완전히 초기화했습니다.');
+                  void clearVault().then(() => {
+                    setSecDraft({});
+                    setStatus('암호화된 키 금고와 기기 암호키를 완전히 초기화했습니다.');
+                  });
                 }}
                 className="px-3 py-1.5 rounded-lg bg-rose-950/60 border border-rose-700/60 text-rose-300 hover:bg-rose-900/60 flex items-center gap-1.5"
               >
@@ -343,11 +344,11 @@ export const SettingsModal: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1">일회용 Bearer 토큰 (터미널 출력값 복사)</label>
+                <label className="block text-slate-400 mb-1">일회용 Bearer 토큰 (AES-256-GCM 암호화 보관)</label>
                 <input
                   type="password"
-                  value={draft.bridgeToken}
-                  onChange={(e) => setDraft({ ...draft, bridgeToken: e.target.value })}
+                  value={secDraft.bridgeToken ?? ''}
+                  onChange={(e) => setSecDraft({ ...secDraft, bridgeToken: e.target.value })}
                   placeholder="브리지 실행 시 생성된 64자리 보안 토큰"
                   className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100"
                 />
