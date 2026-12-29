@@ -107,7 +107,10 @@ export default function App() {
 
   // UI states
   const [viewMode, setViewMode] = useState<'edit' | 'split' | 'preview'>('split');
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
+  const [leftOpen, setLeftOpen] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [rightTab, setRightTab] = useState<'ai' | 'rules' | 'novel'>('ai');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [combineOpen, setCombineOpen] = useState(false);
@@ -258,6 +261,7 @@ export default function App() {
     };
     setDocs((prev) => [base, ...prev]);
     setActiveId(id);
+    setLeftOpen(false);
   };
 
   const deleteDoc = (id: string) => {
@@ -331,6 +335,7 @@ export default function App() {
         if (newDoc) {
           setDocs((prev) => [newDoc!, ...prev]);
           setActiveId(newDoc.id);
+          setLeftOpen(false);
           notify(`로컬에서 불러옴: ${file.name}`);
         }
       } catch (err) {
@@ -402,22 +407,32 @@ export default function App() {
   // Document Exporters
   const exportDocFile = async (format: 'md' | 'html' | 'docx' | 'hwpx' | 'pdf') => {
     if (!activeDoc) return;
+    setExportError('');
+    setToast('');
+    if (format === 'pdf') setExportingPdf(true);
     const baseName = activeDoc.title.replace(/\.[^.]+$/, '');
     const md = docToPlainMarkdown(activeDoc);
-    if (format === 'md') {
-      triggerDownload(new Blob([md], { type: 'text/markdown;charset=utf-8' }), `${baseName}.md`);
-    } else if (format === 'html') {
-      const safeTitle = escapeHtml(baseName);
-      const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;"><title>${safeTitle}</title><style>body{max-width:800px;margin:40px auto;font-family:sans-serif;line-height:1.7;padding:0 20px;}</style></head><body>${previewHtml}</body></html>`;
-      triggerDownload(new Blob([html], { type: 'text/html;charset=utf-8' }), `${baseName}.html`);
-    } else if (format === 'docx') {
-      triggerDownload(await exportDocx(activeDoc.title, md), `${baseName}.docx`);
-    } else if (format === 'hwpx') {
-      triggerDownload(await exportHwpx(activeDoc.title, md), `${baseName}.hwpx`);
-    } else if (format === 'pdf') {
-      triggerDownload(await exportSimplePdf(activeDoc.title, md), `${baseName}.pdf`);
+    try {
+      if (format === 'md') {
+        triggerDownload(new Blob([md], { type: 'text/markdown;charset=utf-8' }), `${baseName}.md`);
+      } else if (format === 'html') {
+        const safeTitle = escapeHtml(baseName);
+        const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;"><title>${safeTitle}</title><style>body{max-width:800px;margin:40px auto;font-family:sans-serif;line-height:1.7;padding:0 20px;}</style></head><body>${previewHtml}</body></html>`;
+        triggerDownload(new Blob([html], { type: 'text/html;charset=utf-8' }), `${baseName}.html`);
+      } else if (format === 'docx') {
+        triggerDownload(await exportDocx(activeDoc.title, md), `${baseName}.docx`);
+      } else if (format === 'hwpx') {
+        triggerDownload(await exportHwpx(activeDoc.title, md), `${baseName}.hwpx`);
+      } else if (format === 'pdf') {
+        triggerDownload(await exportSimplePdf(activeDoc.title, md), `${baseName}.pdf`);
+      }
+      notify(`${baseName}.${format} 로컬 내보내기 완료`);
+    } catch (error) {
+      const detail = error instanceof Error && /[가-힣]/.test(error.message) ? error.message : '내보내기 자료를 준비하지 못했습니다. 다시 시도하거나 Markdown으로 저장하세요.';
+      setExportError(`${format.toUpperCase()} 파일을 저장하지 못했습니다. 원본 문서는 유지됩니다. ${detail}`);
+    } finally {
+      if (format === 'pdf') setExportingPdf(false);
     }
-    notify(`${baseName}.${format} 로컬 내보내기 완료`);
   };
 
   const charCount = activeDoc?.content.length ?? 0;
@@ -434,7 +449,7 @@ export default function App() {
       }}
     >
       {/* Top Bar */}
-      <header className="h-12 shrink-0 border-b border-slate-800 bg-slate-900/90 px-3 flex items-center justify-between gap-2">
+      <header className="min-h-12 shrink-0 border-b border-slate-800 bg-slate-900/90 px-3 py-1 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-sm text-white shadow">
             M
@@ -445,7 +460,8 @@ export default function App() {
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <button type="button" onClick={() => { setLeftOpen(v => !v); setRightOpen(false); }} aria-expanded={leftOpen} aria-label="바인더 열기/닫기" className="md:hidden px-2 py-1.5 rounded-lg bg-slate-800 text-slate-200">바인더</button>
           <input
             ref={fileInputRef}
             type="file"
@@ -459,6 +475,7 @@ export default function App() {
           />
           <button
             onClick={() => fileInputRef.current?.click()}
+            aria-label="로컬 파일 열기"
             className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1.5"
           >
             <FolderOpen className="w-3.5 h-3.5 text-sky-400" />
@@ -486,9 +503,11 @@ export default function App() {
             <span className="hidden sm:inline">AI · 보안 · 드라이브</span>
           </button>
           <button
-            onClick={() => setRightOpen((v) => !v)}
+            onClick={() => { setRightOpen(v => !v); setLeftOpen(false); }}
             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
             title="우측 패널 열기/닫기"
+            aria-label="우측 패널 열기/닫기"
+            aria-expanded={rightOpen}
           >
             {rightOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
           </button>
@@ -496,9 +515,9 @@ export default function App() {
       </header>
 
       {/* Main 3-Pane Body */}
-      <div className="flex-1 flex min-h-0">
+      <div className="relative flex-1 flex min-h-0">
         {/* Left Binder Sidebar */}
-        <aside className="w-60 shrink-0 border-r border-slate-800 bg-slate-900/50 flex flex-col">
+        <aside className={`${leftOpen ? "flex" : "hidden"} md:flex absolute md:static inset-y-0 left-0 z-20 w-60 max-w-full shrink-0 border-r border-slate-800 bg-slate-900 md:bg-slate-900/50 flex-col`}>
           <div className="p-2.5 border-b border-slate-800 space-y-2">
             <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1">
               새로 만들기
@@ -535,7 +554,7 @@ export default function App() {
               return (
                 <div
                   key={d.id}
-                  onClick={() => setActiveId(d.id)}
+                  onClick={() => { setActiveId(d.id); setLeftOpen(false); }}
                   className={`group flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg cursor-pointer text-xs transition ${
                     isActive
                       ? 'bg-indigo-600/20 text-white border border-indigo-500/40'
@@ -585,7 +604,7 @@ export default function App() {
                 <input
                   value={activeDoc.title}
                   onChange={(e) => updateActiveDoc({ title: e.target.value })}
-                  className="bg-transparent text-sm font-semibold text-white focus:outline-none border-b border-transparent focus:border-indigo-500 min-w-[200px] flex-1"
+                  className="bg-transparent text-sm font-semibold text-white focus:outline-none border-b border-transparent focus:border-indigo-500 min-w-0 w-full sm:w-auto flex-1"
                 />
 
                 {activeDoc.kind === 'document' && (
@@ -648,15 +667,17 @@ export default function App() {
                       → 슬라이드
                     </button>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       {(['hwpx', 'docx', 'md', 'html', 'pdf'] as const).map((fmt) => (
                         <button
                           key={fmt}
                           onClick={() => void exportDocFile(fmt)}
+                          disabled={fmt === "pdf" && exportingPdf}
+                          title={fmt === "pdf" ? "텍스트 PDF 내보내기 (원본 PDF 레이아웃 재현 아님)" : undefined}
                           className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-0.5 uppercase text-[10px]"
                         >
                           <Download className="w-3 h-3" />
-                          {fmt}
+                          {fmt === "pdf" && exportingPdf ? "저장 중" : fmt}
                         </button>
                       ))}
                     </div>
@@ -797,7 +818,7 @@ export default function App() {
 
         {/* Right AI / Rules / Novel Meta Panel */}
         {rightOpen && (
-          <aside className="w-80 shrink-0 border-l border-slate-800 bg-slate-900/50 flex flex-col">
+          <aside className="absolute lg:static inset-y-0 right-0 z-20 w-80 max-w-full shrink-0 border-l border-slate-800 bg-slate-900 lg:bg-slate-900/50 flex flex-col">
             <div className="flex border-b border-slate-800 text-xs">
               <button
                 onClick={() => setRightTab('ai')}
@@ -1044,6 +1065,12 @@ export default function App() {
         )}
       </div>
 
+      {exportError && (
+        <div role="alert" className="fixed bottom-5 left-4 right-4 sm:left-auto sm:max-w-md z-[60] rounded-xl border border-rose-500 bg-slate-900 p-4 text-sm text-rose-200 shadow-xl break-words">
+          <p>{exportError}</p>
+          <button className="mt-2 rounded bg-slate-800 px-3 py-1 text-white" onClick={() => setExportError('')}>닫기</button>
+        </div>
+      )}
       {/* Toast */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-800 border border-indigo-500/50 text-xs text-white shadow-xl">

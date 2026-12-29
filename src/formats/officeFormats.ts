@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import pretendardPdfFont from 'pretendard/dist/public/static/alternative/Pretendard-Regular.ttf?url';
 import type {
   MindmapNode,
   SheetData,
@@ -759,36 +759,16 @@ export function parseDiagramSyntax(syntax: string): {
 // 7. PDF Export (pdf-lib, 100% Local)
 // ==========================================
 export async function exportSimplePdf(title: string, content: string): Promise<Blob> {
-  const pdfDoc = await PDFDocument.create();
-  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const page = pdfDoc.addPage([595.28, 841.89]);
-  const { height } = page.getSize();
-
-  // Note: StandardFonts.Helvetica supports ASCII; Korean text is safely exported via Print-to-PDF HTML or ASCII fallback
-  const sanitizeAscii = (s: string) => s.replace(/[^\x20-\x7E]/g, '?');
-  page.drawText(sanitizeAscii(title), {
-    x: 50,
-    y: height - 60,
-    size: 16,
-    font,
-    color: rgb(0.1, 0.1, 0.2),
-  });
-
-  const lines = content.split(/\r?\n/).slice(0, 42);
-  let y = height - 90;
-  for (const line of lines) {
-    if (y < 50) break;
-    page.drawText(sanitizeAscii(line.slice(0, 85)), {
-      x: 50,
-      y,
-      size: 10,
-      font,
-      color: rgb(0.15, 0.15, 0.15),
-    });
-    y -= 16;
+  let fontBytes: Uint8Array;
+  try {
+    const response = await fetch(pretendardPdfFont);
+    if (!response.ok) throw new Error('font unavailable');
+    fontBytes = new Uint8Array(await response.arrayBuffer());
+  } catch {
+    throw new Error('PDF 한글 글꼴을 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.');
   }
-
-  const bytes = await pdfDoc.save();
+  const { createTextPdf } = await import('./textPdf');
+  const bytes = await createTextPdf(title, content, fontBytes);
   return new Blob([bytes as BlobPart], { type: 'application/pdf' });
 }
 

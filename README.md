@@ -12,7 +12,7 @@
   - 프레젠테이션: `.pptx` (편집 · 발표 모드 · 내보내기)
   - 마인드맵: `.xmind` (편집 · 문서/슬라이드 원클릭 변환)
   - 다이어그램: `.drawio` / Mermaid 문법 (실시간 SVG 렌더링 · `.drawio` 내보내기)
-  - PDF: 로컬 브라우저 미리보기 · 발췌 노트 · `.pdf` 내보내기
+  - PDF: 로컬 브라우저 미리보기 · 발췌 노트 · 편집 문서를 페이지 나눔한 한글 텍스트 PDF로 저장
 - **다중 파일 → 단일 문서 / 크로스-미디어 통합**
   - 열려 있는 문서·시트·슬라이드·마인드맵·다이어그램·PDF를 선택해 하나의 통합 문서 또는 프레젠테이션으로 합칠 수 있습니다.
 - **4대 글쓰기 모드 & 행안부 공문서 감사기**
@@ -40,6 +40,12 @@ npm install
 npm run dev
 ```
 
+### 텍스트 PDF 저장
+- 문서의 제목과 Markdown 원문 텍스트를 A4 페이지에 줄바꿈하여 저장합니다. 원본 PDF 페이지, OCR, Markdown 렌더링 레이아웃 재현이 아닙니다.
+- Pretendard Regular TTF를 전체 임베딩합니다. 줄바꿈은 폭을 측정하고, 탭은 공백 4개로 표시합니다. 글꼴 미지원 문자나 20만 UTF-16 코드 단위 초과 시 PDF 저장을 중단하고 원본은 유지합니다. Markdown/DOCX로 저장할 수 있습니다.
+- 글꼴과 PDF 엔진을 첫 내보내기 때 같은 사이트에서 로드하며 문서 원문은 전송하지 않습니다. 첫 내보내기는 네트워크 연결이 필요할 수 있습니다.
+- 검증: Node 22 이상 및 Poppler `pdftotext` 설치 후 `npm run test:pdf`.
+
 ## 선택형 로컬 브리지 실행 (Claude Code / Codex 구독 연동)
 
 ```bash
@@ -49,4 +55,5 @@ node bridge/maruwrite-bridge.mjs
 ## 라이선스 및 출처
 
 - **License**: Apache License 2.0 ([LICENSE](LICENSE))
+- **PDF font**: [Pretendard Regular v1.3.9 (공식 TTF)](https://github.com/orioncactus/pretendard/blob/v1.3.9/packages/pretendard/dist/public/static/alternative/Pretendard-Regular.ttf), SIL OFL 1.1 ([원문 고지](public/licenses/Pretendard-OFL.txt)). 글꼴은 별도 라이선스이며 수정하지 않았습니다.
 - **Acknowledgements**: [GenOffice](https://github.com/genspark-ai/genoffice) 및 [이음오피스(IeumOffice)](https://github.com/pblsketch/ieumoffice)의 오픈소스 철학에서 영감을 받아 브라우저 네이티브로 구현했습니다.
