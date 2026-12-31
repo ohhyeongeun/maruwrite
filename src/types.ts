@@ -15,6 +15,7 @@ export type WritingMode =
 export interface SheetData {
   name: string;
   cells: string[][]; // row-major grid
+  literalText?: boolean; // imported CSV values are data, not formulas
 }
 
 export interface SlideItem {

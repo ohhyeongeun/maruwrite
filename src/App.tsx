@@ -61,6 +61,7 @@ import {
   importXmind,
   markdownToSlides,
   parseCsv,
+  MAX_CSV_BYTES,
   triggerDownload,
 } from './formats/officeFormats';
 import {
@@ -297,7 +298,8 @@ export default function App() {
           const text = await importLegacyHwp(await file.arrayBuffer());
           newDoc = { id, title: file.name, kind: 'document', writingMode: 'admin', originalExt: ext, updatedAt: Date.now(), content: text };
         } else if (ext === 'csv') {
-          const sheet = parseCsv(await file.text());
+          if (file.size > MAX_CSV_BYTES) throw new Error('CSV 크기가 안전 한도(1MB)를 초과했습니다.');
+          const sheet = parseCsv(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer()));
           newDoc = { id, title: file.name, kind: 'spreadsheet', writingMode: 'admin', originalExt: ext, updatedAt: Date.now(), content: '', sheets: [sheet] };
         } else if (ext === 'xlsx') {
           const sheets = await importXlsx(await file.arrayBuffer());

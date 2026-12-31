@@ -248,49 +248,7 @@ export async function importLegacyHwp(buf: ArrayBuffer): Promise<string> {
 // ==========================================
 // 3. XLSX & CSV Import / Export
 // ==========================================
-export function parseCsv(text: string): SheetData {
-  const rows = text
-    .split(/\r?\n/)
-    .filter((r) => r.trim().length > 0)
-    .map((line) => {
-      const cells: string[] = [];
-      let cur = '';
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"' && line[i + 1] === '"') {
-          cur += '"';
-          i++;
-        } else if (ch === '"') {
-          inQuotes = !inQuotes;
-        } else if (ch === ',' && !inQuotes) {
-          cells.push(cur);
-          cur = '';
-        } else {
-          cur += ch;
-        }
-      }
-      cells.push(cur);
-      return cells;
-    });
-  const cols = Math.max(6, ...rows.map((r) => r.length));
-  const padded = rows.map((r) => [...r, ...Array(Math.max(0, cols - r.length)).fill('')]);
-  while (padded.length < 12) padded.push(Array(cols).fill(''));
-  return { name: 'Sheet1', cells: padded };
-}
-
-export function exportCsv(sheet: SheetData): string {
-  return sheet.cells
-    .map((row) =>
-      row
-        .map((c) => {
-          const v = c ?? '';
-          return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-        })
-        .join(',')
-    )
-    .join('\n');
-}
+export { parseCsv, exportCsv, MAX_CSV_BYTES } from './csv';
 
 function colIndexToLetter(idx: number): string {
   let letter = '';
@@ -406,6 +364,9 @@ export async function exportXlsx(sheets: SheetData[]): Promise<Blob> {
         .map((val, cIdx) => {
           if (!val) return '';
           const ref = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
+          if (s.literalText) {
+            return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(val).replace(/\r/g, '&#13;')}</t></is></c>`;
+          }
           if (val.startsWith('=')) {
             return `<c r="${ref}"><f>${escapeXml(val.slice(1))}</f></c>`;
           }
