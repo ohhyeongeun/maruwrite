@@ -1,0 +1,8 @@
+# CSV round-trip validation (2026-12-31 KST)
+Base: `3dc5d225ebf12fc509ab190feba6c32f0e390f63`. Synthetic Korean records only.
+
+- `npm ci`, `npm run test:csv` (5/5), `npm run test:pdf` (3/3), `npm run build` passed locally (Node 24.24.0). Pages currently only builds on main; PR CI and live deployment not claimed.
+- Local built production site in Chromium, 1440, 390 and 320 px: use **로컬 파일 열기**, import UTF-8 CSV containing BOM, 000123, quoted Korean multiline memo with CRLF, escaped quotes, formula-looking value and spaces. Three logical rows stayed three; padded grid 12 × 6. A2, B2, D2 and selected-cell editor displayed values (textarea renders line endings as LF; stored CRLF remains).
+- Actual CSV download parsed independently using Python csv; all 12 × 6 cells matched persisted data, including CRLF, formula-looking text and leading zero. Actual XLSX XML used inline text (no formula), exact text including CRLF, spaces and identifier. This verifies file bytes, not Microsoft Excel behavior.
+- Broken quote and invalid UTF-8 rejected with visible error; prior persisted workspace unchanged. Reload preserved grid and literal-text flag. No browser JS errors or off-origin requests, no viewport overflow (grid scrolls internally).
+- CSV export preserves literal strings; external spreadsheet apps may infer types/formulas, so use text import or the XLSX text export. A cell edited in an HTML textarea uses browser-normalized newlines. Existing CSV documents are not retroactively changed. Spreadsheet-to-Markdown/OCR, arbitrary encodings and full-workspace quota handling are outside this patch.

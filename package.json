@@ -10,7 +10,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test:pdf": "node --experimental-strip-types --test tests/text-pdf.test.mjs"
+    "test:pdf": "node --experimental-strip-types --test tests/text-pdf.test.mjs",
+    "test:csv": "node --experimental-strip-types --test tests/csv.test.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "1.1.1",

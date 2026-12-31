@@ -8,7 +8,7 @@
 
 - **올인원 멀티 포맷 (100% 로컬 처리)**
   - 문서: `.md`, `.html`, `.docx`, `.hwpx`, `.hwp`(미리보기 텍스트 추출)
-  - 스프레드시트: `.xlsx`, `.csv` (수식 `=SUM`, `=AVERAGE`, 사칙연산 지원)
+  - 스프레드시트: `.xlsx` (수식 `=SUM`, `=AVERAGE`, 사칙연산 지원), `.csv` (UTF-8 텍스트 모드)
   - 프레젠테이션: `.pptx` (편집 · 발표 모드 · 내보내기)
   - 마인드맵: `.xmind` (편집 · 문서/슬라이드 원클릭 변환)
   - 다이어그램: `.drawio` / Mermaid 문법 (실시간 SVG 렌더링 · `.drawio` 내보내기)
@@ -57,3 +57,10 @@ node bridge/maruwrite-bridge.mjs
 - **License**: Apache License 2.0 ([LICENSE](LICENSE))
 - **PDF font**: [Pretendard Regular v1.3.9 (공식 TTF)](https://github.com/orioncactus/pretendard/blob/v1.3.9/packages/pretendard/dist/public/static/alternative/Pretendard-Regular.ttf), SIL OFL 1.1 ([원문 고지](public/licenses/Pretendard-OFL.txt)). 글꼴은 별도 라이선스이며 수정하지 않았습니다.
 - **Acknowledgements**: [GenOffice](https://github.com/genspark-ai/genoffice) 및 [이음오피스(IeumOffice)](https://github.com/pblsketch/ieumoffice)의 오픈소스 철학에서 영감을 받아 브라우저 네이티브로 구현했습니다.
+
+
+### CSV 데이터 보존
+- UTF-8(BOM 선택), 쉼표 구분, 인용된 셀의 줄바꿈(CRLF/LF/CR)과 이중 따옴표를 보존합니다. 부족한 열은 오른쪽에 빈 셀로 채우며 최소 12행 × 6열 편집 영역이 CSV에도 포함됩니다.
+- 가져온 CSV는 텍스트 모드입니다. 선행 0, 공백, 수식처럼 보이는 문자열을 임의로 변환하지 않습니다. XLSX 내보내기도 텍스트 셀로 저장합니다. CSV 자체는 셀 유형을 표현하지 못하므로 외부 프로그램에서는 텍스트 가져오기를 사용하세요.
+- 이 브라우저 편집기는 UTF-8 CSV 1MB, 1,000행, 100열, 패딩 후 10,000셀까지 지원합니다. 초과·잘못된 따옴표·잘못된 UTF-8은 파일 열기 오류로 표시하며 문서를 생성하지 않습니다.
+- 회귀 검증: `npm run test:csv`.

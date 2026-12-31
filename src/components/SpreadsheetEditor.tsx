@@ -137,17 +137,19 @@ export const SpreadsheetEditor: React.FC<Props> = ({
     <div className="flex flex-col h-full bg-slate-950">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-slate-800 bg-slate-900/70">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0 max-w-full">
           <Table className="w-4 h-4 text-emerald-400" />
           <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">
             {colLetter(selected.c)}
             {selected.r + 1}
           </span>
-          <input
+          <textarea
+            rows={/[\r\n]/.test(selectedRaw) ? 3 : 1}
+            aria-label="선택한 셀 편집"
             value={selectedRaw}
             onChange={(e) => updateCell(selected.r, selected.c, e.target.value)}
-            placeholder="값 또는 수식 (=SUM(E2:E4), =C2*D2)"
-            className="w-72 px-2.5 py-1 text-xs rounded bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-indigo-500"
+            placeholder={sheet.literalText ? "CSV 텍스트 값" : "값 또는 수식 (=SUM(E2:E4), =C2*D2)"}
+            className="w-72 max-w-full min-w-0 resize-y px-2.5 py-1 text-xs rounded bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-indigo-500"
           />
         </div>
         <div className="flex items-center gap-1.5">
@@ -172,6 +174,9 @@ export const SpreadsheetEditor: React.FC<Props> = ({
         </div>
       </div>
 
+      {sheet.literalText && <p className="px-4 py-1 text-[11px] text-slate-300">
+        CSV 텍스트 모드: 식별자와 수식처럼 보이는 값은 원문 그대로 보존합니다. 외부 프로그램에서 CSV를 열 때는 텍스트 가져오기를 사용하세요.
+      </p>}
       {/* Grid */}
       <div className="flex-1 overflow-auto p-3">
         <table className="border-collapse text-xs w-full">
@@ -193,7 +198,7 @@ export const SpreadsheetEditor: React.FC<Props> = ({
                 </td>
                 {row.map((cell, ci) => {
                   const isSel = selected.r === ri && selected.c === ci;
-                  const display = isSel ? cell : evalCell(cell, sheet.cells);
+                  const display = isSel || sheet.literalText ? cell : evalCell(cell, sheet.cells);
                   return (
                     <td
                       key={ci}
@@ -202,11 +207,13 @@ export const SpreadsheetEditor: React.FC<Props> = ({
                         ri === 0 ? 'bg-slate-900/40 font-semibold' : 'bg-slate-950'
                       } ${isSel ? 'ring-2 ring-inset ring-indigo-500' : ''}`}
                     >
-                      <input
+                      <textarea
+                        rows={/[\r\n]/.test(display) ? 3 : 1}
+                        aria-label={`${colLetter(ci)}${ri + 1}`}
                         value={display}
                         onFocus={() => setSelected({ r: ri, c: ci })}
                         onChange={(e) => updateCell(ri, ci, e.target.value)}
-                        className="w-full h-full px-2 py-1.5 bg-transparent text-slate-100 focus:outline-none"
+                        className="w-full resize-none px-2 py-1.5 bg-transparent text-slate-100 focus:outline-none"
                       />
                     </td>
                   );
