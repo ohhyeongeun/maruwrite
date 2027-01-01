@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { cellKey, isLiteralCell } from './sheetCells';
 import pretendardPdfFont from 'pretendard/dist/public/static/alternative/Pretendard-Regular.ttf?url';
 import type {
   MindmapNode,
@@ -270,16 +271,28 @@ function colLetterToIndex(ref: string): number {
   return idx - 1;
 }
 
+// Direct text and rich runs are cell contents; phonetic annotations are not.
+function xlsxText(container: Element): string {
+  return Array.from(container.children).map(child => {
+    if (child.localName === 't') return child.textContent ?? '';
+    if (child.localName === 'r') {
+      return Array.from(child.children).filter(node => node.localName === 't')
+        .map(node => node.textContent ?? '').join('');
+    }
+    return '';
+  }).join('');
+}
+
 export async function importXlsx(buf: ArrayBuffer): Promise<SheetData[]> {
   const zip = await safeLoadZip(buf);
   const sharedStrings: string[] = [];
   const ssFile = zip.file('xl/sharedStrings.xml');
   if (ssFile) {
     const ssXml = parseXml(await safeReadZipText(ssFile));
-    const sis = Array.from(ssXml.getElementsByTagName('si'));
+    if (ssXml.getElementsByTagNameNS('*', 'parsererror').length) throw new Error('잘못된 XLSX 공유 문자열 XML');
+    const sis = Array.from(ssXml.getElementsByTagNameNS('*', 'si'));
     for (const si of sis) {
-      const ts = Array.from(si.getElementsByTagName('t')).map((t) => t.textContent ?? '');
-      sharedStrings.push(ts.join(''));
+      sharedStrings.push(xlsxText(si));
     }
   }
 
@@ -291,33 +304,46 @@ export async function importXlsx(buf: ArrayBuffer): Promise<SheetData[]> {
   const result: SheetData[] = [];
   for (let sIdx = 0; sIdx < sheetFiles.length; sIdx++) {
     const xml = parseXml(await safeReadZipText(zip.file(sheetFiles[sIdx])!));
-    const rows = Array.from(xml.getElementsByTagName('row'));
+    if (xml.getElementsByTagNameNS('*', 'parsererror').length) throw new Error('잘못된 XLSX 시트 XML');
+    const rows = Array.from(xml.getElementsByTagNameNS('*', 'row'));
     const grid: string[][] = [];
+    const literalCells: Record<string, true> = {};
     let maxCol = 6;
     for (const row of rows) {
       const rNum = Number(row.getAttribute('r') || grid.length + 1) - 1;
       while (grid.length <= rNum) grid.push([]);
-      const cells = Array.from(row.getElementsByTagName('c'));
+      const cells = Array.from(row.getElementsByTagNameNS('*', 'c'));
       for (const c of cells) {
         const ref = c.getAttribute('r') || 'A1';
         const cIdx = colLetterToIndex(ref);
         maxCol = Math.max(maxCol, cIdx + 1);
         const t = c.getAttribute('t');
-        const vEl = c.getElementsByTagName('v')[0];
-        const isEl = c.getElementsByTagName('is')[0];
-        const fEl = c.getElementsByTagName('f')[0];
+        const vEl = c.getElementsByTagNameNS('*', 'v')[0];
+        const isEl = c.getElementsByTagNameNS('*', 'is')[0];
+        const fEl = c.getElementsByTagNameNS('*', 'f')[0];
         let val = '';
-        if (fEl?.textContent) val = `=${fEl.textContent}`;
-        else if (t === 's' && vEl?.textContent) val = sharedStrings[Number(vEl.textContent)] ?? '';
-        else if (t === 'inlineStr' && isEl) val = isEl.textContent ?? '';
-        else val = vEl?.textContent ?? '';
+        if (fEl) {
+          if (!fEl.textContent) throw new Error('본문 없는 XLSX 수식(공유 수식 등)은 지원하지 않습니다: ' + ref);
+          val = `=${fEl.textContent}`;
+        } else if (t === 's') {
+          const index = vEl?.textContent ?? '';
+          if (!/^\d+$/.test(index) || sharedStrings[Number(index)] === undefined) {
+            throw new Error('유효하지 않은 XLSX 공유 문자열: ' + ref);
+          }
+          val = sharedStrings[Number(index)];
+        } else if (t === 'inlineStr' && isEl) {
+          val = xlsxText(isEl);
+        } else val = vEl?.textContent ?? '';
+        const key = cellKey(rNum, cIdx);
+        if (!fEl && (t === 's' || t === 'inlineStr' || t === 'str')) literalCells[key] = true;
+        else delete literalCells[key];
         while (grid[rNum].length <= cIdx) grid[rNum].push('');
         grid[rNum][cIdx] = val;
       }
     }
     const normalized = grid.map((r) => [...r, ...Array(Math.max(0, maxCol - r.length)).fill('')]);
     while (normalized.length < 12) normalized.push(Array(maxCol).fill(''));
-    result.push({ name: `Sheet${sIdx + 1}`, cells: normalized });
+    result.push({ name: `Sheet${sIdx + 1}`, cells: normalized, literalCells });
   }
   return result;
 }
@@ -362,9 +388,9 @@ export async function exportXlsx(sheets: SheetData[]): Promise<Blob> {
     .map((row, rIdx) => {
       const cellsXml = row
         .map((val, cIdx) => {
-          if (!val) return '';
+          if (!val && s.literalCells?.[cellKey(rIdx, cIdx)] !== true) return '';
           const ref = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
-          if (s.literalText) {
+          if (isLiteralCell(s, rIdx, cIdx)) {
             return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(val).replace(/\r/g, '&#13;')}</t></is></c>`;
           }
           if (val.startsWith('=')) {
@@ -373,7 +399,7 @@ export async function exportXlsx(sheets: SheetData[]): Promise<Blob> {
           if (!Number.isNaN(Number(val)) && val.trim() !== '') {
             return `<c r="${ref}"><v>${escapeXml(val.trim())}</v></c>`;
           }
-          return `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(val)}</t></is></c>`;
+          return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(val).replace(/\r/g, '&#13;')}</t></is></c>`;
         })
         .join('');
       return cellsXml ? `<row r="${rIdx + 1}">${cellsXml}</row>` : '';
