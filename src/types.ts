@@ -16,6 +16,7 @@ export interface SheetData {
   name: string;
   cells: string[][]; // row-major grid
   literalText?: boolean; // imported CSV values are data, not formulas
+  literalCells?: Record<string, true>; // imported/explicit XLSX text, sparse zero-based row:column keys
 }
 
 export interface SlideItem {

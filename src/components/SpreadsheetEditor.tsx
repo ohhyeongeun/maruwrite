@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, FileText, Plus, Table } from 'lucide-react';
 import type { SheetData } from '../types';
+import { evalCell, isLiteralCell, setLiteralCell } from '../formats/sheetCells';
 import {
   exportCsv,
   exportXlsx,
@@ -24,64 +25,6 @@ function colLetter(idx: number): string {
     n = Math.floor((n - 1) / 26);
   }
   return s;
-}
-
-function parseCellRef(ref: string): { r: number; c: number } | null {
-  const m = ref.trim().toUpperCase().match(/^([A-Z]+)(\d+)$/);
-  if (!m) return null;
-  let c = 0;
-  for (let i = 0; i < m[1].length; i++) {
-    c = c * 26 + (m[1].charCodeAt(i) - 64);
-  }
-  return { r: Number(m[2]) - 1, c: c - 1 };
-}
-
-function evalCell(raw: string, grid: string[][], depth = 0): string {
-  if (!raw.startsWith('=') || depth > 8) return raw;
-  const expr = raw.slice(1).trim().toUpperCase();
-
-  const readNum = (r: number, c: number): number => {
-    const v = grid[r]?.[c] ?? '';
-    const resolved = v.startsWith('=') ? evalCell(v, grid, depth + 1) : v;
-    const n = Number(resolved.replace(/,/g, ''));
-    return Number.isNaN(n) ? 0 : n;
-  };
-
-  const rangeMatch = expr.match(/^(SUM|AVERAGE|AVG|COUNT)\(([A-Z]+\d+):([A-Z]+\d+)\)$/);
-  if (rangeMatch) {
-    const fn = rangeMatch[1];
-    const start = parseCellRef(rangeMatch[2]);
-    const end = parseCellRef(rangeMatch[3]);
-    if (!start || !end) return '#REF!';
-    const nums: number[] = [];
-    for (let r = Math.min(start.r, end.r); r <= Math.max(start.r, end.r); r++) {
-      for (let c = Math.min(start.c, end.c); c <= Math.max(start.c, end.c); c++) {
-        nums.push(readNum(r, c));
-      }
-    }
-    if (fn === 'COUNT') return String(nums.length);
-    const sum = nums.reduce((a, b) => a + b, 0);
-    if (fn === 'SUM') return sum.toLocaleString();
-    return nums.length ? (sum / nums.length).toFixed(2) : '0';
-  }
-
-  // Simple arithmetic between cell refs: e.g. C2*D2, A1+B1
-  const arithMatch = expr.match(/^([A-Z]+\d+)\s*([+\-*/])\s*([A-Z]+\d+|\d+(?:\.\d+)?)$/);
-  if (arithMatch) {
-    const left = parseCellRef(arithMatch[1]);
-    if (!left) return '#ERR';
-    const a = readNum(left.r, left.c);
-    const rightRef = parseCellRef(arithMatch[3]);
-    const b = rightRef ? readNum(rightRef.r, rightRef.c) : Number(arithMatch[3]);
-    let res = 0;
-    if (arithMatch[2] === '+') res = a + b;
-    else if (arithMatch[2] === '-') res = a - b;
-    else if (arithMatch[2] === '*') res = a * b;
-    else if (arithMatch[2] === '/') res = b === 0 ? NaN : a / b;
-    return Number.isNaN(res) ? '#DIV/0!' : res.toLocaleString();
-  }
-
-  return raw;
 }
 
 export const SpreadsheetEditor: React.FC<Props> = ({
@@ -121,6 +64,8 @@ export const SpreadsheetEditor: React.FC<Props> = ({
   };
 
   const selectedRaw = sheet.cells[selected.r]?.[selected.c] ?? '';
+  const selectedLiteral = isLiteralCell(sheet, selected.r, selected.c);
+  const canChangeType = !sheet.literalText && sheet.cells[selected.r]?.[selected.c] !== undefined;
   const colCount = useMemo(() => Math.max(1, sheet.cells[0]?.length ?? 6), [sheet]);
 
   const handleExportXlsx = async () => {
@@ -148,11 +93,21 @@ export const SpreadsheetEditor: React.FC<Props> = ({
             aria-label="선택한 셀 편집"
             value={selectedRaw}
             onChange={(e) => updateCell(selected.r, selected.c, e.target.value)}
-            placeholder={sheet.literalText ? "CSV 텍스트 값" : "값 또는 수식 (=SUM(E2:E4), =C2*D2)"}
+            placeholder={selectedLiteral ? "텍스트 값" : "값 또는 수식 (=SUM(E2:E4), =C2*D2)"}
             className="w-72 max-w-full min-w-0 resize-y px-2.5 py-1 text-xs rounded bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-indigo-500"
           />
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="선택한 셀 텍스트 모드"
+            aria-pressed={selectedLiteral}
+            disabled={!canChangeType}
+            onClick={() => onChange(sheets.map((s, i) => i === activeIdx ? setLiteralCell(s, selected.r, selected.c, !selectedLiteral) : s))}
+            className="px-2.5 py-1 text-xs rounded bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-60"
+          >
+            {selectedLiteral ? '텍스트' : '값·수식'}
+          </button>
           <button onClick={addRow} className="px-2.5 py-1 text-xs rounded bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1">
             <Plus className="w-3.5 h-3.5" /> 행 추가
           </button>
@@ -177,6 +132,10 @@ export const SpreadsheetEditor: React.FC<Props> = ({
       {sheet.literalText && <p className="px-4 py-1 text-[11px] text-slate-300">
         CSV 텍스트 모드: 식별자와 수식처럼 보이는 값은 원문 그대로 보존합니다. 외부 프로그램에서 CSV를 열 때는 텍스트 가져오기를 사용하세요.
       </p>}
+      {!sheet.literalText && <p className="px-4 py-1 text-[11px] text-slate-300">
+        셀 유형 버튼으로 텍스트와 값·수식을 전환할 수 있습니다. 텍스트는 수식으로 실행하지 않으며, 이 편집기의 계산에서는 산술 참조를 0으로, 범위 집계를 제외 대상으로 처리합니다.
+        {sheets.length > 1 && ' XLSX 내보내기는 첫 번째 시트만 지원합니다.'}
+      </p>}
       {/* Grid */}
       <div className="flex-1 overflow-auto p-3">
         <table className="border-collapse text-xs w-full">
@@ -198,7 +157,7 @@ export const SpreadsheetEditor: React.FC<Props> = ({
                 </td>
                 {row.map((cell, ci) => {
                   const isSel = selected.r === ri && selected.c === ci;
-                  const display = isSel || sheet.literalText ? cell : evalCell(cell, sheet.cells);
+                  const display = isSel ? cell : evalCell(sheet, ri, ci);
                   return (
                     <td
                       key={ci}
